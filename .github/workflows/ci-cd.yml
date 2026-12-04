@@ -1,0 +1,83 @@
+name: Docker Terraform CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - feature/cicd-pipeline
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-deploy-test:
+    name: Build, Deploy, and Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      TF_IN_AUTOMATION: true
+      TF_INPUT: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Verify tools
+        run: |
+          docker version
+          terraform version
+
+      - name: Build custom Docker image
+        run: |
+          docker build -t validation-web:local .
+          docker image ls validation-web
+
+      - name: Initialize Terraform
+        run: terraform init
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check
+
+      - name: Validate Terraform configuration
+        run: terraform validate
+
+      - name: Plan infrastructure deployment
+        run: terraform plan -out=tfplan
+
+      - name: Deploy infrastructure
+        run: terraform apply -auto-approve tfplan
+
+      - name: Verify running containers
+        run: |
+          docker ps
+          docker network inspect validation-network
+
+      - name: Verify application functionality
+        run: |
+          for attempt in {1..10}; do
+            if docker exec test-client wget -qO- -T 5 http://web; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Run automated infrastructure tests
+        run: ./test.sh
+
+      - name: Verify infrastructure consistency
+        run: terraform plan -detailed-exitcode
+
+      - name: Clean up infrastructure
+        if: always()
+        run: |
+          if [ -d .terraform ] && [ -f terraform.tfstate ]; then
+            terraform destroy -auto-approve
+          fi
