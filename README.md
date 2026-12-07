@@ -9,7 +9,9 @@ web application.
 
 The application consists of a custom Nginx web server
 and an Alpine Linux testing container connected through
-a dedicated Docker network.
+a dedicated Docker network. GitHub Actions automates
+the complete infrastructure deployment, testing, and
+cleanup process.
 
 ## Technologies Used
 
@@ -23,24 +25,28 @@ a dedicated Docker network.
 
 ## Architecture
 
-The intended CI/CD pipeline is illustrated below.
-
 ```mermaid
 flowchart TD
     A[GitHub Repository] --> B[GitHub Actions]
     B --> C[Build Custom Docker Image]
-    C --> D[Terraform Apply]
-    D --> E[Docker Network]
-    E --> F[Nginx Web Container]
-    E --> G[Alpine Test Container]
-    G -->|HTTP Request| F
-    G --> H[Automated Validation]
+    C --> D[Terraform Initialization and Validation]
+    D --> E[Terraform Plan and Apply]
+    E --> F[Docker Network]
+    F --> G[Nginx Web Container]
+    F --> H[Alpine Test Container]
+    H -->|HTTP Request| G
+    H --> I[Automated Validation]
+    I --> J[Infrastructure Consistency Check]
+    J --> K[Terraform Destroy]
 ```
 
 ## Repository Structure
 
 ```text
 terraform-docker-cicd/
+├── .github/
+│   └── workflows/
+│       └── ci-cd.yml
 ├── .dockerignore
 ├── .gitignore
 ├── .terraform.lock.hcl
@@ -51,8 +57,19 @@ terraform-docker-cicd/
 └── test.sh
 ```
 
-The GitHub Actions workflow will be added under
-`.github/workflows/` during CI/CD integration.
+## Deployment Environment
+
+The project uses Docker as its deployment platform.
+Local development and validation were performed using
+WSL, Docker, and Terraform.
+
+The automated CI/CD pipeline runs on a GitHub-hosted
+Ubuntu runner using ubuntu-latest. Docker and Terraform
+execute within the runner environment without requiring
+a persistent cloud server or a self-hosted runner.
+
+Each workflow execution builds, deploys, tests, and
+removes the temporary infrastructure.
 
 ## Prerequisites
 
@@ -62,6 +79,9 @@ For local deployment:
 - Docker with a running Docker daemon
 - Terraform
 - Bash
+
+Access to the private GitHub repository is required
+to clone the project.
 
 ## Local Deployment
 
@@ -142,8 +162,8 @@ and a nonzero exit code when validation fails.
 
 ## Infrastructure Consistency
 
-Run Terraform again to verify that the deployed
-infrastructure matches the configuration:
+Verify that the deployed infrastructure matches the
+Terraform configuration:
 
 ```bash
 terraform plan
@@ -157,21 +177,82 @@ No changes. Your infrastructure matches the configuration.
 
 ## GitHub Actions Integration
 
-The planned GitHub Actions workflow will automate:
+The CI/CD workflow is defined in
+`.github/workflows/ci-cd.yml`.
+
+### Workflow Triggers
+
+The workflow executes automatically when changes are
+pushed to either of the following branches:
+
+- main
+- feature/cicd-pipeline
+
+Manual execution is also supported through
+workflow_dispatch.
+
+### Workflow Execution
+
+The pipeline automates the following operations:
 
 1. Repository checkout
-2. Docker image building
-3. Terraform initialization and validation
-4. Infrastructure planning and deployment
-5. Runtime verification
-6. Automated application testing
+2. Terraform installation
+3. Docker and Terraform version verification
+4. Custom Docker image building
+5. Terraform initialization
+6. Terraform formatting and configuration validation
+7. Infrastructure planning
+8. Infrastructure deployment
+9. Container and network verification
+10. Application functionality verification
+11. Automated infrastructure testing
+12. Infrastructure consistency verification
+13. Infrastructure cleanup
 
-The workflow configuration and execution details will
-be finalized following CI/CD integration.
+The workflow uses actions/checkout@v6 and
+hashicorp/setup-terraform@v4.0.1.
+
+Application verification includes retry attempts to
+allow the Nginx server to finish initializing.
+
+The infrastructure consistency check uses
+terraform plan -detailed-exitcode to detect unexpected
+configuration changes.
+
+### Viewing Workflow Results
+
+Navigate to the Actions tab in the GitHub repository
+and select the Docker Terraform CI/CD workflow.
+
+Select a workflow execution and open the
+Build, Deploy, and Test job to inspect individual
+build, deployment, and testing logs.
+
+## Verified Results
+
+The integrated CI/CD pipeline was successfully
+executed on the main branch following the merge
+of pull request #3.
+
+The workflow demonstrated:
+
+- Successful automatic execution on push
+- Successful custom Docker image creation
+- Successful provisioning of four Terraform resources
+- Successful container startup and communication
+- Successful retrieval of the custom HTML application
+- Passing automated infrastructure tests
+- No unexpected infrastructure changes
+- Successful destruction of all four managed resources
+
+Successful workflow execution:
+
+[Docker Terraform CI/CD - Run #4](https://github.com/TheAdelitta/terraform-docker-cicd/actions/runs/47272482262)
 
 ## Infrastructure Cleanup
 
-Remove the Terraform-managed infrastructure:
+For local deployments, remove the Terraform-managed
+infrastructure using:
 
 ```bash
 terraform destroy -auto-approve
@@ -184,16 +265,30 @@ docker ps
 terraform state list
 ```
 
+The GitHub Actions workflow also includes an automated
+cleanup step that attempts to destroy the provisioned
+infrastructure even if an earlier workflow step fails,
+provided Terraform has been initialized and a state
+file exists.
+
+The application image is built outside Terraform.
+Locally retained Docker images are not necessarily
+removed by Terraform destroy.
+
 ## Team Contributions
 
-The project is divided into two primary responsibilities:
+The project was divided into two primary responsibilities:
 
 - Docker image development, Terraform configuration,
-  and local infrastructure validation.
+  local infrastructure validation, and documentation.
 - GitHub Actions workflow development and CI/CD automation.
 
-Both team members participate in code reviews,
-integration testing, and project documentation.
+Both team members participated in collaborative code
+reviews and integration verification.
+
+Development was completed using separate feature
+branches and reviewed pull requests before merging
+changes into the main branch.
 
 ## Project Status
 
@@ -201,6 +296,8 @@ integration testing, and project documentation.
 - [x] Custom Docker image implementation
 - [x] Terraform infrastructure implementation
 - [x] Local deployment and validation
-- [x] Collaborative infrastructure code review
-- [ ] GitHub Actions integration
-- [ ] End-to-end CI/CD verification
+- [x] Collaborative code reviews
+- [x] GitHub Actions integration
+- [x] Automatic CI/CD triggers
+- [x] End-to-end CI/CD verification
+- [x] Automated infrastructure cleanup
